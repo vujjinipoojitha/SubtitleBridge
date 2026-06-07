@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { useApp } from '../../context/AppContext'
+import { roomsAPI } from '../../utils/api'
+import { initials, LANG_LABELS } from '../../utils/helpers'
+
+export default function NewChatModal({ onClose, onOpenRoom }) {
+  const { state, dispatch } = useApp()
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState(new Set())
+  const [groupName, setGroupName] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const users = Object.values(state.users).filter(u =>
+    u.display_name.toLowerCase().includes(search.toLowerCase()) ||
+    u.username.toLowerCase().includes(search.toLowerCase())
+  )
+
+  function toggle(uid) {
+    setSelected(prev => {
+      const next = new Set(prev)
+      next.has(uid) ? next.delete(uid) : next.add(uid)
+      return next
+    })
+  }
+
+  async function create() {
+    if (!selected.size) return
+    const members = [...selected]
+    const isGroup = members.length > 1
+    const name = isGroup
+      ? (groupName.trim() || 'Group Chat')
+      : (state.users[members[0]]?.display_name || 'Chat')
+    setLoading(true)
+    try {
+      const room = await roomsAPI.create({ name, members, is_group: isGroup })
+      if (!state.rooms.find(r => r.id === room.id)) {
+        dispatch({ type: 'ADD_ROOM', room })
+      }
+      dispatch({ type: 'SET_MESSAGES', roomId: room.id, messages: [] })
+      onClose()
+      onOpenRoom(room.id)
+    } catch (e) {
+      alert(e.message)
+    } finally { setLoading(false) }
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-title">New conversation</div>
+        <div className="modal-sub">Select one person for DM or multiple for a group.</div>
+
+        <input className="field" placeholder="Search users…"
+          value={search} onChange={e => setSearch(e.target.value)} autoFocus/>
+
+        <div style={{display:'flex',flexDirection:'column',gap:4,maxHeight:220,overflowY:'auto'}}>
+          {users.length === 0 && (
+            <div style={{padding:16,textAlign:'center',color:'var(--t3)',fontSize:13}}>No users found</div>
+          )}
+          {users.map(u => {
+            const sel = selected.has(u.id)
+            return (
+              <div key={u.id}
+                style={{...US.item, ...(sel ? US.itemSel : {})}}
+                onClick={() => toggle(u.id)}>
+                <div style={{...US.check, ...(sel ? US.checkOn : '')}}>
+                  {sel && '✓'}
+                </div>
+                <div className="av sm" style={{background:u.avatar_color,color:'#fff'}}>
+                  {u.avatar_url ? <img src={u.avatar_url} alt="av"/> : initials(u.display_name)}
+                  <span className={`av-badge ${u.online?'on':'off'}`}/>
+                </div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:13,fontWeight:500}}>{u.display_name}</div>
+                  <div style={{fontSize:12,color:'var(--t3)'}}>@{u.username} · {LANG_LABELS[u.language]||''}</div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {selected.size > 1 && (
+          <input className="field" placeholder="Group name (optional)"
+            value={groupName} onChange={e => setGroupName(e.target.value)}/>
+        )}
+
+        {selected.size > 0 && (
+          <div style={{fontSize:13,color:'var(--t3)'}}>
+            {selected.size} selected · {selected.size > 1 ? 'Group chat' : 'Direct message'}
+          </div>
+        )}
+
+        <div style={{display:'flex',gap:8}}>
+          <button className="btn btn-ghost" style={{flex:1}} onClick={onClose}>Cancel</button>
+          <button className="btn btn-brand" style={{flex:1}} onClick={create}
+            disabled={!selected.size || loading}>
+            {loading ? 'Creating…' : 'Start chat'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const US = {
+  item:    { display:'flex', alignItems:'center', gap:10, padding:'8px 10px', borderRadius:8, cursor:'pointer', transition:'background .12s', border:'1px solid transparent' },
+  itemSel: { background:'var(--bg4)', borderColor:'var(--brand-ab)' },
+  check:   { width:18, height:18, borderRadius:5, border:'2px solid var(--b2)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, color:'#fff', transition:'all .15s', flexShrink:0 },
+  checkOn: { background:'var(--brand)', borderColor:'var(--brand)' },
+}

@@ -1,0 +1,134 @@
+import { useState } from 'react'
+import { authAPI } from '../../utils/api'
+import { useApp } from '../../context/AppContext'
+
+export default function AuthScreen() {
+  const { dispatch } = useApp()
+  const [tab, setTab] = useState('login')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const [loginForm, setLoginForm] = useState({ username: '', password: '' })
+  const [regForm, setRegForm] = useState({ username: '', display_name: '', password: '', language: 'en' })
+
+  async function doLogin(e) {
+    e.preventDefault()
+    setError(''); setLoading(true)
+    try {
+      const data = await authAPI.login(loginForm)
+      localStorage.setItem('sb_token', data.token)
+      dispatch({ type: 'SET_AUTH', token: data.token, user: data.user })
+    } catch (err) {
+      setError(err.message)
+    } finally { setLoading(false) }
+  }
+
+  async function doRegister(e) {
+    e.preventDefault()
+    if (regForm.password.length < 6) return setError('Password must be at least 6 characters')
+    setError(''); setLoading(true)
+    try {
+      const data = await authAPI.register(regForm)
+      localStorage.setItem('sb_token', data.token)
+      dispatch({ type: 'SET_AUTH', token: data.token, user: data.user })
+    } catch (err) {
+      setError(err.message)
+    } finally { setLoading(false) }
+  }
+
+  const LANGS = [
+    ['en','English'], ['ne','Nepali (नेपाली)'], ['bo','Tibetan (བོད་སྐད།)'],
+    ['zh','Chinese'], ['hi','Hindi'], ['es','Spanish'],
+    ['fr','French'],  ['de','German'], ['ar','Arabic'], ['ja','Japanese'],
+  ]
+
+  return (
+    <div style={S.wrap}>
+      <div style={S.card}>
+        {/* Logo */}
+        <div style={S.logoRow}>
+          <div style={S.logoMark}>S</div>
+          <div>
+            <div style={S.title}>SubtitleBridge</div>
+            <div style={S.sub}>Real-time multilingual communication</div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div style={S.tabs}>
+          {['login','register'].map(t => (
+            <button key={t} style={{...S.tab, ...(tab===t?S.tabActive:{})}}
+              onClick={() => { setTab(t); setError('') }}>
+              {t === 'login' ? 'Sign in' : 'Create account'}
+            </button>
+          ))}
+        </div>
+
+        {/* Login */}
+        {tab === 'login' && (
+          <form onSubmit={doLogin} style={S.form}>
+            <Field label="Username" value={loginForm.username}
+              onChange={v => setLoginForm(f => ({...f, username: v}))} placeholder="Enter username"/>
+            <Field label="Password" type="password" value={loginForm.password}
+              onChange={v => setLoginForm(f => ({...f, password: v}))} placeholder="Enter password"/>
+            {error && <div style={S.error}>{error}</div>}
+            <button className="btn btn-brand" style={{width:'100%',justifyContent:'center',padding:'11px'}}
+              disabled={loading}>{loading ? 'Signing in…' : 'Sign in'}</button>
+            <div style={S.hint}>
+              Demo: <strong style={{color:'var(--brand)'}}>admin</strong> / <strong style={{color:'var(--brand)'}}>admin123</strong>
+            </div>
+          </form>
+        )}
+
+        {/* Register */}
+        {tab === 'register' && (
+          <form onSubmit={doRegister} style={S.form}>
+            <Field label="Username (min 3 chars)" value={regForm.username}
+              onChange={v => setRegForm(f => ({...f, username: v}))} placeholder="Choose a username"/>
+            <Field label="Display name" value={regForm.display_name}
+              onChange={v => setRegForm(f => ({...f, display_name: v}))} placeholder="Your full name"/>
+            <Field label="Password (min 6 chars)" type="password" value={regForm.password}
+              onChange={v => setRegForm(f => ({...f, password: v}))} placeholder="Choose a password"/>
+            <div style={S.formGroup}>
+              <label style={S.label}>Your primary language</label>
+              <select className="field" value={regForm.language}
+                onChange={e => setRegForm(f => ({...f, language: e.target.value}))}>
+                {LANGS.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            {error && <div style={S.error}>{error}</div>}
+            <button className="btn btn-brand" style={{width:'100%',justifyContent:'center',padding:'11px'}}
+              disabled={loading}>{loading ? 'Creating account…' : 'Create account'}</button>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, value, onChange, type='text', placeholder='' }) {
+  return (
+    <div style={{display:'flex',flexDirection:'column',gap:6}}>
+      <label style={{fontSize:12,fontWeight:500,color:'var(--t3)'}}>{label}</label>
+      <input className="field" type={type} value={value} placeholder={placeholder}
+        onChange={e => onChange(e.target.value)}/>
+    </div>
+  )
+}
+
+const S = {
+  wrap:     { flex:1, display:'flex', alignItems:'center', justifyContent:'center', padding:20, background:'var(--bg)' },
+  card:     { width:'100%', maxWidth:400, background:'var(--bg2)', border:'1px solid var(--b1)', borderRadius:20, padding:36, display:'flex', flexDirection:'column', gap:20 },
+  logoRow:  { display:'flex', alignItems:'center', gap:12 },
+  logoMark: { width:44, height:44, background:'var(--brand)', borderRadius:13, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, fontWeight:700, color:'#fff', flexShrink:0 },
+  title:    { fontSize:22, fontWeight:600 },
+  sub:      { fontSize:13, color:'var(--t3)', marginTop:2 },
+  tabs:     { display:'flex', background:'var(--bg3)', borderRadius:10, padding:3, gap:2 },
+  tab:      { flex:1, textAlign:'center', padding:'7px 10px', borderRadius:7, fontSize:13, fontWeight:500, color:'var(--t3)', cursor:'pointer', transition:'all .15s', border:'none', background:'transparent' },
+  tabActive:{ background:'var(--bg5)', color:'var(--t1)' },
+  form:     { display:'flex', flexDirection:'column', gap:14 },
+  formGroup:{ display:'flex', flexDirection:'column', gap:6 },
+  label:    { fontSize:12, fontWeight:500, color:'var(--t3)' },
+  error:    { background:'#f8717118', border:'1px solid #f8717130', borderRadius:8, padding:'10px 14px', color:'var(--red)', fontSize:13 },
+  hint:     { fontSize:12, color:'var(--t3)', textAlign:'center' },
+}

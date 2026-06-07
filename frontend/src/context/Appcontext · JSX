@@ -1,0 +1,124 @@
+import { createContext, useContext, useReducer } from 'react'
+
+const AppContext = createContext(null)
+
+const initialState = {
+  token: localStorage.getItem('sb_token') || null,
+  me: null,
+  rooms: [],
+  currentRoom: null,
+  messages: {},       // roomId -> []
+  users: {},          // userId -> user
+  translationEnabled: true,
+  detailOpen: false,
+  adminView: false,
+  adminMonitorFeed: [],
+}
+
+function reducer(state, action) {
+  switch (action.type) {
+    case 'SET_AUTH':
+      return { ...state, token: action.token, me: action.user }
+    case 'SET_ME':
+      return { ...state, me: action.user }
+    case 'SET_ROOMS':
+      return { ...state, rooms: action.rooms }
+    case 'ADD_ROOM': {
+      const exists = state.rooms.find(r => r.id === action.room.id)
+      if (exists) return state
+      return { ...state, rooms: [action.room, ...state.rooms] }
+    }
+    case 'SET_CURRENT_ROOM':
+      return { ...state, currentRoom: action.room, adminView: false }
+    case 'SET_USERS': {
+      const map = {}
+      action.users.forEach(u => { map[u.id] = u })
+      return { ...state, users: map }
+    }
+    case 'UPDATE_USER':
+      return { ...state, users: { ...state.users, [action.user.id]: action.user } }
+    case 'SET_MESSAGES':
+      return { ...state, messages: { ...state.messages, [action.roomId]: action.messages } }
+    case 'ADD_MESSAGE': {
+      const prev = state.messages[action.roomId] || []
+      const exists = prev.find(m => m.id === action.message.id)
+      if (exists) return state
+      return {
+        ...state,
+        messages: { ...state.messages, [action.roomId]: [...prev, action.message] },
+      }
+    }
+    case 'UPDATE_MESSAGE': {
+      const prev = state.messages[action.roomId] || []
+      return {
+        ...state,
+        messages: {
+          ...state.messages,
+          [action.roomId]: prev.map(m => m.id === action.message.id ? action.message : m),
+        },
+      }
+    }
+    case 'SET_PRESENCE': {
+      const user = state.users[action.userId]
+      if (!user) return state
+      return {
+        ...state,
+        users: { ...state.users, [action.userId]: { ...user, online: action.online } },
+      }
+    }
+    case 'UPDATE_ROOM_LAST_MSG': {
+      return {
+        ...state,
+        rooms: state.rooms.map(r =>
+          r.id === action.roomId ? { ...r, last_message: action.ts } : r
+        ),
+      }
+    }
+    case 'INCREMENT_UNREAD': {
+      return {
+        ...state,
+        rooms: state.rooms.map(r =>
+          r.id === action.roomId ? { ...r, unread: (r.unread || 0) + 1 } : r
+        ),
+      }
+    }
+    case 'CLEAR_UNREAD': {
+      return {
+        ...state,
+        rooms: state.rooms.map(r =>
+          r.id === action.roomId ? { ...r, unread: 0 } : r
+        ),
+      }
+    }
+    case 'TOGGLE_TRANSLATION':
+      return { ...state, translationEnabled: !state.translationEnabled }
+    case 'TOGGLE_DETAIL':
+      return { ...state, detailOpen: !state.detailOpen }
+    case 'CLOSE_DETAIL':
+      return { ...state, detailOpen: false }
+    case 'SET_ADMIN_VIEW':
+      return { ...state, adminView: action.value, currentRoom: action.value ? null : state.currentRoom }
+    case 'ADD_MONITOR_MSG':
+      return {
+        ...state,
+        adminMonitorFeed: [...state.adminMonitorFeed.slice(-49), action.data],
+      }
+    case 'LOGOUT':
+      return { ...initialState, token: null }
+    default:
+      return state
+  }
+}
+
+export function AppProvider({ children }) {
+  const [state, dispatch] = useReducer(reducer, initialState)
+  return (
+    <AppContext.Provider value={{ state, dispatch }}>
+      {children}
+    </AppContext.Provider>
+  )
+}
+
+export function useApp() {
+  return useContext(AppContext)
+}
