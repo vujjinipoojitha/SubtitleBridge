@@ -36,3 +36,7 @@ desktop.ini
 # Logs
 *.log
 logs/
+
+# Nested node_modules (catch all depths)
+**/node_modules/
+frontend/subtitle-translator/node_modules/
